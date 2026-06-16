@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Gum-Gum Hand Stretch</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d0d0d;color:#fff;font-family:'Segoe UI',sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center}
+
+header{width:100%;background:#c8001a;border-bottom:3px solid #000;padding:10px 20px;display:flex;align-items:center;gap:14px}
+header h1{font-size:clamp(1.4rem,4vw,2rem);font-weight:900;letter-spacing:3px;color:#ffe033;text-shadow:2px 3px 0 #000;font-style:italic}
+.tagline{font-size:.7rem;color:#ffaaaa;letter-spacing:1px;text-transform:uppercase;margin-top:2px}
+.badge{margin-left:auto;background:#ffe033;border:2px solid #000;border-radius:5px;padding:4px 12px;font-weight:900;font-size:.85rem;color:#000;box-shadow:3px 3px 0 #000}
+
+main{width:100%;max-width:900px;padding:16px 12px 40px;display:flex;flex-direction:column;gap:14px}
+
+.stage{position:relative;border:3px solid #333;border-radius:10px;overflow:hidden;background:#111;aspect-ratio:4/3;max-height:520px}
+#webcam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:none}
+#canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#111;text-align:center;padding:20px;z-index:5}
+.overlay h2{font-size:1.8rem;font-weight:900;color:#ffe033;text-shadow:2px 2px 0 #000;letter-spacing:2px}
+.overlay p{font-size:.85rem;color:#aaa;max-width:340px;line-height:1.5}
+.overlay.hidden{display:none}
+
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{font-weight:700;font-size:.9rem;padding:9px 18px;border:2px solid #444;border-radius:6px;cursor:pointer;transition:all .1s;letter-spacing:.5px}
+button:active{transform:translate(1px,1px)}
+button:disabled{opacity:.4;cursor:not-allowed}
+#startBtn{background:#c8001a;color:#fff;border-color:#ff4455}
+#mirrorBtn{background:#ffe033;color:#000;border-color:#cca800}
+#debugBtn{background:#1a1a2e;color:#00ffcc;border-color:#00ffcc}
+#swapBtn{background:#1a2a1a;color:#00ff88;border-color:#00ff88}
+
+.pill{margin-left:auto;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:5px 12px;border-radius:100px;border:2px solid #444;background:#1a1a1a;transition:all .2s}
+.pill.stretching{background:#c8001a;border-color:#ff4455;color:#fff}
+.pill.snapping{background:#ffe033;border-color:#cca800;color:#000}
+
+.howto{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.card{border:2px solid #222;border-radius:8px;padding:12px;background:#141414}
+.card .icon{font-size:1.3rem;margin-bottom:5px}
+.card h3{font-size:.85rem;font-weight:700;margin-bottom:3px;color:#ffe033}
+.card p{font-size:.75rem;color:#888;line-height:1.4}
+
+footer{font-size:.7rem;color:#555;padding:14px;text-align:center;border-top:1px solid #222;width:100%}
+footer a{color:#c8001a}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🖐 GUM-GUM STRETCH</h1>
+    <div class="tagline">Gomu Gomu no Mi · Two-Hand Grab · MediaPipe Hands</div>
+  </div>
+  <div class="badge">ONE PIECE</div>
+</header>
+
+<main>
+  <div class="stage">
+    <video id="webcam" autoplay playsinline muted></video>
+    <canvas id="canvas"></canvas>
+    <div class="overlay" id="overlay">
+      <h2>GOMU GOMU!</h2>
+      <p>Butuh <strong>dua tangan</strong>.<br>Tangan kiri = tangan target.<br>Tangan kanan = tangan pencubiti.<br><br>Klik <strong>Start Camera</strong> untuk mulai.</p>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="startBtn">▶ Start Camera</button>
+    <button id="mirrorBtn" disabled>⇄ Mirror</button>
+    <button id="swapBtn"  disabled>🔄 Swap Hands</button>
+    <button id="debugBtn" disabled>🔍 Debug</button>
+    <div class="pill" id="pill">Idle</div>
+  </div>
+
+  <div class="howto">
+    <div class="card"><div class="icon">🤲</div><h3>Dua Tangan</h3><p>Tangan kiri = tangan yang diregang. Tangan kanan = tangan yang menarik.</p></div>
+    <div class="card"><div class="icon">🤏</div><h3>Cubiti Ujung Jari</h3><p>Dekatkan jempol + telunjuk tangan kanan mendekati ujung jari tangan kiri.</p></div>
+    <div class="card"><div class="icon">↔️</div><h3>Tarik</h3><p>Sambil tetap dicubiti, tarik tangan kanan menjauhi tangan kiri — jari akan meregang!</p></div>
+    <div class="card"><div class="icon">✋</div><h3>Lepas = Snap!</h3><p>Buka jari tangan kanan, karet snap-back dengan overshoot elastis.</p></div>
+  </div>
+</main>
+
+<footer>
+  Web port of <a href="https://github.com/boraxzxz/gum-gum-hand-stretch" target="_blank">boraxzxz/gum-gum-hand-stretch</a> · MediaPipe Hands JS · Canvas 2D pixel warp
+</footer>
+
+<!-- MediaPipe -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script>
+/* =============================================================
+   CONFIG  — mirrors gumgum.py Config class
+============================================================= */
+const CFG = {
+  PINCH_ENGAGE:     0.07,   // normalised dist to engage grab
+  PINCH_RELEASE:    0.10,   // hysteresis release
+  ATTACH_RADIUS:    0.10,   // how close grabber must be to a body fingertip
+  TIP_SMOOTH:       0.45,
+  SNAP_DURATION:    0.32,
+  SNAP_OVERSHOOT:   1.9,
+  SNAP_WOBBLE:      2.4,
+  RUBBER_COLOR:     '#c8001a',
+  RUBBER_SHADE:     '#7a0010',
+  HIGHLIGHT_COLOR:  '#ff8888',
+  ANCHOR_COLOR:     '#ffe033',
+  BASE_WIDTH:       30,
+  TIP_WIDTH_FRAC:   0.32,
+  MIN_WIDTH:        4,
+  THINNING:         500,     // px; longer => thinner
+  BULGE_FRAC:       0.15,
+  BULGE_MAX:        60,
+  BEZIER_SEGS:      30,
+  // Pixel-warp: how far background pixels are dragged with the finger
+  WARP_SIGMA:       40,      // falloff in pixels around the grabbed finger axis
+  WARP_ALPHA:       1.5,     // along-axis gamma (higher = base more rooted)
+};
+
+/* Finger tip indices and their MCP knuckle */
+const FINGER_TIPS = [8, 12, 16, 20];
+const TIP_TO_MCP  = {8:5, 12:9, 16:13, 20:17};
+// bone chains for each finger (knuckle→tip), for mask painting
+const FINGER_CHAINS = {
+  8:[5,6,7,8], 12:[9,10,11,12], 16:[13,14,15,16], 20:[17,18,19,20]
+};
+
+/* =============================================================
+   DOM
+============================================================= */
+const video     = document.getElementById('webcam');
+const canvas    = document.getElementById('canvas');
+const ctx       = canvas.getContext('2d', {willReadFrequently:true});
+const overlayEl = document.getElementById('overlay');
+const pill      = document.getElementById('pill');
+const startBtn  = document.getElementById('startBtn');
+const mirrorBtn = document.getElementById('mirrorBtn');
+const swapBtn   = document.getElementById('swapBtn');
+const debugBtn  = document.getElementById('debugBtn');
+
+/* =============================================================
+   STATE
+============================================================= */
+let mirror    = true;
+let debug     = false;
+let swapRoles = false;   // swap which hand is body vs grabber
+let running   = false;
+
+// Stretch state machine
+let state       = 'idle';   // idle | stretching | snapping
+let grabTip     = null;     // body fingertip index (8/12/16/20)
+let anchorPx    = null;     // world px of MCP knuckle at grab start
+let liveGrab    = null;     // smoothed live grabber pinch px
+let snapFrom    = null;
+let snapStart   = 0;
+let pinchLatch  = false;
+
+// Off-screen buffer for pixel warp
+let offCanvas   = null;
+let offCtx      = null;
+let warpCanvas  = null;
+let warpCtx     = null;
+let warpWorking = false;
+
+function resizeCanvas() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  canvas.width  = r.width;
+  canvas.height = r.height;
+  offCanvas = document.createElement('canvas');
+  offCanvas.width = canvas.width; offCanvas.height = canvas.height;
+  offCtx = offCanvas.getContext('2d', {willReadFrequently:true});
+  warpCanvas = document.createElement('canvas');
+  warpCanvas.width = canvas.width; warpCanvas.height = canvas.height;
+  warpCtx = warpCanvas.getContext('2d');
+}
+window.addEventListener('resize', resizeCanvas);
+
+/* =============================================================
+   MATH
+============================================================= */
+const dist2   = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+const distArr = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
+const lerp    = (a,b,t) => ({x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t});
+const lerpPx  = (a,b,t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
+
+function lmPx(lm) {
+  const x = mirror ? (1-lm.x)*canvas.width  : lm.x*canvas.width;
+  const y = lm.y * canvas.height;
+  return [x, y];
+}
+
+/* Normalised distance between two landmarks */
+function normDist(lms, i, j) {
+  const a = lms[i], b = lms[j];
+  return Math.hypot(a.x-b.x, a.y-b.y);
+}
+
+/* Under-damped spring ease (matches gumgum.py ease_spring) */
+function easeSpring(t, ov=CFG.SNAP_OVERSHOOT, wb=CFG.SNAP_WOBBLE) {
+  if (t<=0) return 0; if (t>=1) return 1;
+  const damp = 3.0 / Math.max(0.3, ov);
+  return 1 - Math.exp(-damp*t) * Math.cos(wb*Math.PI*t);
+}
+
+/* ease-out-back for the snap-back position along the line */
+function easeOutBack(t, ov=CFG.SNAP_OVERSHOOT) {
+  const c1=ov, c3=c1+1, u=t-1;
+  return 1 + c3*u*u*u + c1*u*u;
+}
+
+/* =============================================================
+   PINCH HYSTERESIS LATCH
+============================================================= */
+function updateLatch(normD) {
+  if (!pinchLatch && normD < CFG.PINCH_ENGAGE)  pinchLatch = true;
+  if ( pinchLatch && normD > CFG.PINCH_RELEASE) pinchLatch = false;
+  return pinchLatch;
+}
+
+/* =============================================================
+   RUBBER DRAW  (quadratic bezier tube, matches draw_rubber in .py)
+============================================================= */
+function drawRubber(from, to) {
+  const len = distArr(from, to);
+  if (len < 4) return;
+
+  const dx = to[0]-from[0], dy = to[1]-from[1];
+  const L  = Math.hypot(dx,dy)||1;
+  const px = -dy/L, py = dx/L;   // perpendicular unit
+
+  const bulge = Math.min(len*CFG.BULGE_FRAC, CFG.BULGE_MAX);
+  const mx=(from[0]+to[0])/2, my=(from[1]+to[1])/2;
+  const ctrl = [mx+px*bulge, my+py*bulge];
+
+  const thin   = 1/(1+len/CFG.THINNING);
+  const wBase  = Math.max(CFG.BASE_WIDTH*thin, CFG.MIN_WIDTH);
+  const wTip   = Math.max(wBase*CFG.TIP_WIDTH_FRAC, CFG.MIN_WIDTH);
+
+  // Build left/right polygon points
+  const N = CFG.BEZIER_SEGS;
+  const left=[], right=[], centers=[];
+
+  for (let i=0;i<=N;i++) {
+    const t=i/N;
+    const mt=1-t;
+    const bx=mt*mt*from[0]+2*mt*t*ctrl[0]+t*t*to[0];
+    const by=mt*mt*from[1]+2*mt*t*ctrl[1]+t*t*to[1];
+    // tangent via finite diff
+    const dt=Math.max(0.001,1/N);
+    const nt=Math.min(1,t+dt), nmt=1-nt;
+    const nbx=nmt*nmt*from[0]+2*nmt*nt*ctrl[0]+nt*nt*to[0];
+    const nby=nmt*nmt*from[1]+2*nmt*nt*ctrl[1]+nt*nt*to[1];
+    const tdx=nbx-bx, tdy=nby-by;
+    const tL=Math.hypot(tdx,tdy)||1;
+    const lpx=-tdy/tL, lpy=tdx/tL;
+    const w=wBase+(wTip-wBase)*t;
+    left.push([bx+lpx*w, by+lpy*w]);
+    right.push([bx-lpx*w, by-lpy*w]);
+    centers.push([bx,by]);
+  }
+
+  // Fill polygon
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(left[0][0], left[0][1]);
+  left.forEach(p=>ctx.lineTo(p[0],p[1]));
+  [...right].reverse().forEach(p=>ctx.lineTo(p[0],p[1]));
+  ctx.closePath();
+  ctx.fillStyle = CFG.RUBBER_COLOR;
+  ctx.fill();
+  ctx.strokeStyle = CFG.RUBBER_SHADE;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Highlight
+  ctx.beginPath();
+  ctx.moveTo(centers[0][0]+px*wBase*0.3, centers[0][1]+py*wBase*0.3);
+  centers.forEach((c,i)=>{
+    const w=(wBase+(wTip-wBase)*(i/N))*0.28;
+    ctx.lineTo(c[0]+px*w, c[1]+py*w);
+  });
+  ctx.strokeStyle = CFG.HIGHLIGHT_COLOR;
+  ctx.lineWidth = Math.max(1, wTip*0.45);
+  ctx.lineCap='round';
+  ctx.stroke();
+
+  // Anchor dot
+  ctx.beginPath();
+  ctx.arc(from[0],from[1],wBase/2+3,0,Math.PI*2);
+  ctx.fillStyle = CFG.ANCHOR_COLOR;
+  ctx.fill();
+  ctx.strokeStyle='#000';
+  ctx.lineWidth=2;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/* =============================================================
+   PIXEL WARP  — displace real video pixels along the pull axis
+   Like the displacement-field warp in gumgum.py (Gaussian falloff)
+============================================================= */
+function applyPixelWarp(frameData, bodyPx, grabTipIdx, pullTarget) {
+  if (!bodyPx || !pullTarget || !frameData) return null;
+
+  const chain = FINGER_CHAINS[grabTipIdx];
+  if (!chain) return null;
+
+  const mcp    = bodyPx[TIP_TO_MCP[grabTipIdx]];
+  const tipPt  = bodyPx[grabTipIdx];
+  const W = canvas.width, H = canvas.height;
+
+  // axis unit vector (knuckle → fingertip natural direction)
+  const axDx = tipPt[0]-mcp[0], axDy = tipPt[1]-mcp[1];
+  const axL  = Math.hypot(axDx,axDy)||1;
+  const axUx = axDx/axL, axUy = axDy/axL;
+
+  // displacement vector: from fingertip toward pull target
+  const dispX = pullTarget[0]-tipPt[0];
+  const dispY = pullTarget[1]-tipPt[1];
+  const dispLen = Math.hypot(dispX, dispY);
+  if (dispLen < 2) return frameData;
+
+  const sigma = CFG.WARP_SIGMA;
+  const sig2  = 2*sigma*sigma;
+
+  const src = frameData;
+  const dst = new Uint8ClampedArray(src.data.length);
+
+  for (let y=0;y<H;y++) {
+    for (let x=0;x<W;x++) {
+      // project pixel onto the finger axis from MCP
+      const rx = x-mcp[0], ry = y-mcp[1];
+      const along = rx*axUx + ry*axUy;  // parallel component
+      const perpX = rx - along*axUx, perpY = ry - along*axUy;
+      const perpD = Math.hypot(perpX, perpY);  // distance from axis
+
+      // perpendicular Gaussian falloff
+      const perpW = Math.exp(-(perpD*perpD)/sig2);
+
+      // along-axis weighting: 0 at knuckle, 1 at tip, clamped
+      const axT = Math.max(0, Math.min(1, along/axL));
+      const alongW = Math.pow(axT, CFG.WARP_ALPHA);
+
+      const w = perpW * alongW;
+      if (w < 0.005) {
+        // no warp, copy directly
+        const si = (y*W+x)*4;
+        dst[si]=src.data[si]; dst[si+1]=src.data[si+1];
+        dst[si+2]=src.data[si+2]; dst[si+3]=src.data[si+3];
+        continue;
+      }
+
+      // inverse warp: where did this output pixel come from?
+      const sx = x - dispX*w;
+      const sy = y - dispY*w;
+
+      // bilinear sample
+      const ix = Math.floor(sx), iy = Math.floor(sy);
+      const fx = sx-ix, fy = sy-iy;
+      const di = (y*W+x)*4;
+
+      for (let c=0;c<4;c++) {
+        const s00 = sample(src.data, ix,   iy,   W, H, c);
+        const s10 = sample(src.data, ix+1, iy,   W, H, c);
+        const s01 = sample(src.data, ix,   iy+1, W, H, c);
+        const s11 = sample(src.data, ix+1, iy+1, W, H, c);
+        dst[di+c] = s00*(1-fx)*(1-fy) + s10*fx*(1-fy)
+                  + s01*(1-fx)*fy     + s11*fx*fy;
+      }
+    }
+  }
+  return new ImageData(dst, W, H);
+}
+
+function sample(data, x, y, W, H, c) {
+  x = Math.max(0,Math.min(W-1,x));
+  y = Math.max(0,Math.min(H-1,y));
+  return data[(y*W+x)*4+c];
+}
+
+/* =============================================================
+   DRAW HAND SKELETON
+============================================================= */
+const CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[17,18],[18,19],[19,20],
+  [0,17]
+];
+
+function drawSkeleton(pts, color='#00cc66', hideTip=null) {
+  CONNECTIONS.forEach(([a,b])=>{
+    if (a===hideTip || b===hideTip) return;
+    ctx.beginPath();
+    ctx.moveTo(pts[a][0],pts[a][1]);
+    ctx.lineTo(pts[b][0],pts[b][1]);
+    ctx.strokeStyle=color; ctx.lineWidth=2;
+    ctx.stroke();
+  });
+  pts.forEach((p,i)=>{
+    if (i===hideTip) return;
+    ctx.beginPath();
+    ctx.arc(p[0],p[1],4,0,Math.PI*2);
+    ctx.fillStyle=(i===4||FINGER_TIPS.includes(i))? '#ff4466':'#ffff00';
+    ctx.fill();
+  });
+}
+
+/* =============================================================
+   MEDIAPIPE CALLBACK
+============================================================= */
+function onResults(results) {
+  const W = canvas.width, H = canvas.height;
+  resizeIfNeeded();
+
+  // Draw mirrored video frame
+  ctx.save();
+  if (mirror) { ctx.translate(W,0); ctx.scale(-1,1); }
+  ctx.drawImage(results.image, 0, 0, W, H);
+  ctx.restore();
+
+  const hands = results.multiHandLandmarks || [];
+  const hand  = results.multiHandedness    || [];
+
+  if (hands.length < 2 && state !== 'snapping') {
+    if (state === 'stretching') beginSnap();
+    if (state === 'snapping') continueSnap(null, null);
+    else updatePill();
+    return;
+  }
+
+  // Assign body / grabber by handedness (MediaPipe labels are pre-mirror)
+  let bodyLms=null, grabLms=null;
+  for (let i=0;i<hands.length;i++) {
+    const label = hand[i]?.[0]?.categoryName || '';
+    // On mirrored feed: "Right" from MP = left side of screen = body
+    const isBody = swapRoles
+      ? label==='Right'
+      : label==='Left';
+    if (isBody  && !bodyLms) bodyLms=hands[i];
+    else if (!grabLms)       grabLms=hands[i];
+  }
+  // Fallback: split by x position
+  if (!bodyLms || !grabLms) {
+    const sorted=[...hands].sort((a,b)=>a[0].x-b[0].x);
+    [bodyLms, grabLms] = swapRoles ? [sorted[1],sorted[0]] : [sorted[0],sorted[1]];
+  }
+
+  const bodyPx = bodyLms.map(lm=>lmPx(lm));
+  const grabPx = grabLms.map(lm=>lmPx(lm));
+
+  // Grabber pinch: thumb(4) ↔ index(8)
+  const grabNormD  = normDist(grabLms,4,8);
+  const grabMidPx  = [
+    (grabPx[4][0]+grabPx[8][0])/2,
+    (grabPx[4][1]+grabPx[8][1])/2
+  ];
+  const isPinched  = updateLatch(grabNormD);
+
+  // Smooth live grab point
+  if (liveGrab===null) liveGrab=[...grabMidPx];
+  else {
+    liveGrab[0] += (grabMidPx[0]-liveGrab[0])*CFG.TIP_SMOOTH;
+    liveGrab[1] += (grabMidPx[1]-liveGrab[1])*CFG.TIP_SMOOTH;
+  }
+
+  /* --- STATE MACHINE --- */
+  if (state==='idle') {
+    if (isPinched) {
+      // Find nearest body fingertip within ATTACH_RADIUS (normalised)
+      let best=null, bestD=Infinity;
+      for (const ti of FINGER_TIPS) {
+        const bx=bodyPx[ti][0], by=bodyPx[ti][1];
+        const gx=grabMidPx[0],  gy=grabMidPx[1];
+        const nd = Math.hypot((bx-gx)/W, (by-gy)/H);
+        if (nd < CFG.ATTACH_RADIUS && nd < bestD) { bestD=nd; best=ti; }
+      }
+      if (best!==null) {
+        grabTip   = best;
+        anchorPx  = [...bodyPx[TIP_TO_MCP[best]]];
+        liveGrab  = [...grabMidPx];
+        state     = 'stretching';
+      }
+    }
+  } else if (state==='stretching') {
+    if (!isPinched) { beginSnap(); }
+    else {
+      anchorPx = [...bodyPx[TIP_TO_MCP[grabTip]]]; // live knuckle
+    }
+  } else if (state==='snapping') {
+    continueSnap(bodyPx, isPinched ? grabMidPx : null);
+    // (rendering handled inside continueSnap)
+    if (debug && state!=='idle') renderDebug(bodyPx, grabPx, grabNormD);
+    updatePill();
+    return;
+  }
+
+  /* --- RENDER PIXEL WARP --- */
+  let renderTarget = null;
+  if (state==='stretching') renderTarget = liveGrab;
+
+  if (renderTarget && grabTip!==null && state==='stretching') {
+    const stretch = distArr(anchorPx, renderTarget);
+    if (stretch > 8) {
+      // Capture current frame pixels
+      const fd = ctx.getImageData(0,0,W,H);
+      const warped = applyPixelWarp(fd, bodyPx, grabTip, renderTarget);
+      if (warped) ctx.putImageData(warped, 0,0);
+      // Draw rubber tube on top
+      drawRubber(anchorPx, renderTarget);
+    }
+  }
+
+  if (debug) renderDebug(bodyPx, grabPx, grabNormD);
+  updatePill();
+}
+
+/* =============================================================
+   SNAP-BACK
+============================================================= */
+function beginSnap() {
+  snapFrom  = liveGrab ? [...liveGrab] : (anchorPx ? [...anchorPx] : null);
+  snapStart = performance.now();
+  state     = 'snapping';
+  pinchLatch= false;
+}
+
+function continueSnap(bodyPx, regrabPt) {
+  const now = performance.now();
+  const t   = Math.min(1, (now-snapStart)/(CFG.SNAP_DURATION*1000));
+  const e   = easeOutBack(t, CFG.SNAP_OVERSHOOT);
+
+  // snap-back target: live fingertip or last known
+  const target = (bodyPx && grabTip!==null)
+    ? bodyPx[grabTip]
+    : anchorPx;
+
+  const curPt = snapFrom && target
+    ? lerpPx(snapFrom, target, e)
+    : null;
+
+  // Re-grab mid-snap
+  if (regrabPt && bodyPx) {
+    state='stretching';
+    liveGrab=[...regrabPt];
+    anchorPx=[...bodyPx[TIP_TO_MCP[grabTip]]];
+    return;
+  }
+
+  if (curPt && anchorPx) {
+    // Pixel warp during snap-back
+    if (bodyPx) {
+      const fd = ctx.getImageData(0,0,canvas.width,canvas.height);
+      const warped = applyPixelWarp(fd, bodyPx, grabTip, curPt);
+      if (warped) ctx.putImageData(warped,0,0);
+    }
+    drawRubber(anchorPx, curPt);
+  }
+
+  if (t >= 1) {
+    state='idle'; grabTip=null; anchorPx=null; snapFrom=null; liveGrab=null; pinchLatch=false;
+  }
+}
+
+/* =============================================================
+   DEBUG OVERLAY
+============================================================= */
+function renderDebug(bodyPx, grabPx, grabNormD) {
+  if (bodyPx) drawSkeleton(bodyPx, '#00ff88', grabTip);
+  if (grabPx) drawSkeleton(grabPx, '#ff6600');
+  ctx.fillStyle='#000a'; ctx.fillRect(8,8,240,72);
+  ctx.fillStyle='#0f0'; ctx.font='11px monospace';
+  ctx.fillText(`state:   ${state}`,14,26);
+  ctx.fillText(`grabTip: ${grabTip}`,14,42);
+  ctx.fillText(`pinch:   ${grabNormD.toFixed(3)} latch:${pinchLatch}`,14,58);
+  if (anchorPx) ctx.fillText(`anchor:  (${anchorPx[0].toFixed(0)},${anchorPx[1].toFixed(0)})`,14,74);
+}
+
+/* =============================================================
+   PILL
+============================================================= */
+function updatePill() {
+  pill.textContent = state.charAt(0).toUpperCase()+state.slice(1);
+  pill.className   = 'pill ' + state;
+}
+
+/* =============================================================
+   CANVAS RESIZE
+============================================================= */
+let lastW=0,lastH=0;
+function resizeIfNeeded() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  if (r.width!==lastW || r.height!==lastH) {
+    canvas.width=r.width; canvas.height=r.height;
+    lastW=r.width; lastH=r.height;
+  }
+}
+
+/* =============================================================
+   STARTUP
+============================================================= */
+startBtn.addEventListener('click', async () => {
+  if (running) return;
+  running=true; startBtn.disabled=true; startBtn.textContent='Loading…';
+  resizeCanvas();
+
+  try {
+    const hands = new Hands({
+      locateFile: f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+    });
+    hands.setOptions({
+      maxNumHands:2,
+      modelComplexity:1,
+      minDetectionConfidence:0.65,
+      minTrackingConfidence:0.55
+    });
+    hands.onResults(onResults);
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:'user',width:640,height:480}
+    });
+    video.srcObject = stream;
+    await new Promise(r=>video.onloadedmetadata=r);
+    video.play();
+
+    const cam = new Camera(video, {
+      onFrame: async()=>{ await hands.send({image:video}); },
+      width:640, height:480
+    });
+    cam.start();
+
+    overlayEl.classList.add('hidden');
+    [mirrorBtn,swapBtn,debugBtn].forEach(b=>b.disabled=false);
+    startBtn.textContent='✔ Camera On';
+  } catch(e) {
+    running=false; startBtn.disabled=false; startBtn.textContent='▶ Start Camera';
+    overlayEl.querySelector('h2').textContent='⚠️ Kamera Gagal';
+    overlayEl.querySelector('p').textContent=e.message||'Izinkan akses kamera di browser Anda.';
+  }
+});
+
+mirrorBtn.addEventListener('click', ()=>{
+  mirror=!mirror;
+  mirrorBtn.textContent=mirror?'⇄ Mirror':'⇆ Normal';
+  state='idle'; grabTip=null; anchorPx=null; liveGrab=null; pinchLatch=false;
+  updatePill();
+});
+
+swapBtn.addEventListener('click', ()=>{
+  swapRoles=!swapRoles;
+  swapBtn.textContent=swapRoles?'🔄 Swapped':'🔄 Swap Hands';
+  state='idle'; grabTip=null; anchorPx=null; liveGrab=null; pinchLatch=false;
+  updatePill();
+});
+
+debugBtn.addEventListener('click', ()=>{
+  debug=!debug;
+  debugBtn.style.background=debug?'#003300':'';
+  debugBtn.textContent=debug?'🔍 Debug: ON':'🔍 Debug';
+});
+</script>
+</body>
+</html>
